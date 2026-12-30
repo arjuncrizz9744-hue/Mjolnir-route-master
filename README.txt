@@ -1,12 +1,9 @@
-MJÖLNIR ROUTE MASTER — Version 3 (Map prototype)
+MJÖLNIR ROUTE MASTER V4 — Firebase Cloud Sync prototype
 
-Includes customer management from V2 plus an interactive OpenStreetMap view.
-Customers with saved GPS coordinates appear as coloured pins:
-Green Customer, Blue New lead, Orange Follow-up, Red Not interested.
+1) Upload index.html to the root of the existing mjolnir-route-master GitHub repository and commit.
+2) In Firebase Console > Firestore Database > Rules, replace the rules with firestore.rules and Publish.
+3) The owner account must already exist in Firebase Authentication. The app identifies the owner by the UID embedded in the app.
+4) For each staff account: create the account in Authentication, then create a Firestore document in collection `users` whose document ID is that staff UID and whose fields include `role` (string) = `staff`. Do not set staff role on owner account.
+5) Sign in from the deployed HTTPS GitHub Pages URL. Existing browser-local records are uploaded to Firestore on the first owner sign-in only if the cloud collection is empty. Once cloud records exist, they are loaded from cloud.
 
-Open index.html with an internet connection. The map uses Leaflet and OpenStreetMap
-tiles loaded from their public CDN/tile service. The map needs internet access.
-For reliable GPS, use a secure HTTPS website and allow browser location permission.
-Customer records remain in this browser's local storage on this device only.
-This is not yet a shared cloud app; staff login and synchronized multi-phone data
-are not included.
+Important: This is a first cloud-sync version. Staff can add/update records and record visits; only owner can delete records. Do not share passwords or private service-account keys. Firebase web config/API key is client-side by design; security depends on Authentication and Firestore Rules. Test with a backup first.

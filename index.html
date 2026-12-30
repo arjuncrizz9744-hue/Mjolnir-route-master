@@ -23,11 +23,20 @@ label{font-size:12px;color:var(--muted)}.formgrid{display:grid;grid-template-col
 .row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}.row:last-child{border:0}.row span:last-child{color:var(--muted)}
 footer{text-align:center;color:#758092;font-size:11px;padding:22px}
 @media(min-width:700px){.stats{grid-template-columns:repeat(4,1fr)}.grid{grid-template-columns:1.2fr .8fr}.formgrid{grid-template-columns:1fr 1fr}.welcome h1{font-size:26px}}
+
+.authbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.authbar input{max-width:230px;margin:0}.authscreen{max-width:460px;margin:35px auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}.authscreen h2{margin-top:0}.status{font-size:12px;color:var(--muted);margin-top:8px}.hidden{display:none!important}
 </style></head>
 <body>
 <header><div class="brand">MJÖLNIR <span>ROUTE MASTER</span></div><div class="sub">DELIVERY ROUTE & CUSTOMER MANAGEMENT</div></header>
-<main>
-<section class="welcome"><div><h1>Dashboard</h1><p>Manage customers, leads and daily visits.</p></div><div class="pill">OWNER VIEW</div></section>
+<section id="authScreen" class="authscreen">
+<h2>MJÖLNIR ROUTE MASTER</h2><p class="meta">Sign in to access your route data.</p>
+<label>Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="Owner / staff email">
+<label>Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Password">
+<button class="primary" onclick="signIn()">Sign in</button>
+<div class="status" id="authStatus">Use an account already created in Firebase Authentication.</div>
+</section>
+<main id="appMain" class="hidden">
+<section class="welcome"><div><h1>Dashboard</h1><p>Manage customers, leads and daily visits.</p></div><div style="text-align:right"><div class="pill" id="rolePill">SIGNED IN</div><div class="authbar"><button onclick="signOutUser()">Sign out</button></div></div></section>
 <section class="stats">
 <div class="stat"><small>Total customers</small><div class="num" id="customerCount">0</div></div>
 <div class="stat"><small>Active leads</small><div class="num" id="leadCount">0</div></div>
@@ -54,25 +63,51 @@ footer{text-align:center;color:#758092;font-size:11px;padding:22px}
 <section class="panel" id="listPanel" style="margin-top:14px"><h2>Customers & leads</h2><input id="search" placeholder="Search name, phone or address…" oninput="renderList()"><div id="customerList"></div></section>
 <section class="panel" style="margin-top:14px"><h2>Today's activity</h2><div class="row"><span>Customer visits recorded</span><span id="activityVisits">0</span></div><div class="row"><span>Saved customer records</span><span id="activityCustomers">0</span></div></section>
 </main><footer>MJÖLNIR ROUTE MASTER · Version 2 · Customer management prototype</footer>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
-let map=null, customerLayer=null, userMarker=null;
-let records=JSON.parse(localStorage.getItem('mjolnirRouteCustomers')||'[]'), gps=null, formCategory='Customer';
-function persist(){localStorage.setItem('mjolnirRouteCustomers',JSON.stringify(records));update();renderList()}
+const firebaseConfig={
+ apiKey:"AIzaSyC16jkLqAUOcSXmR_JaY0hGSY1Ag90aC8w",
+ authDomain:"mjolnir-routes.firebaseapp.com",
+ projectId:"mjolnir-routes",
+ storageBucket:"mjolnir-routes.firebasestorage.app",
+ messagingSenderId:"597650011052",
+ appId:"1:597650011052:web:11c7ee050eedfc03c1c009",
+ measurementId:"G-J34PZ59N6E"
+};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(), db=firebase.firestore();
+const OWNER_UID="lobguDGxMOacYJLwFxmXTldSUPg2";
+let currentUser=null,userRole=null,cloudReady=false,saveTimer=null;
+let map=null,customerLayer=null,userMarker=null;
+let records=JSON.parse(localStorage.getItem('mjolnirRouteCustomers')||'[]'),gps=null,formCategory='Customer';
+function setAuthStatus(t){document.getElementById('authStatus').textContent=t}
+function signIn(){let email=document.getElementById('loginEmail').value.trim(),password=document.getElementById('loginPassword').value;if(!email||!password){setAuthStatus('Enter email and password.');return}setAuthStatus('Signing in…');auth.signInWithEmailAndPassword(email,password).catch(e=>setAuthStatus(e.message))}
+function signOutUser(){auth.signOut()}
+auth.onAuthStateChanged(async user=>{currentUser=user;cloudReady=false;if(!user){document.getElementById('authScreen').classList.remove('hidden');document.getElementById('appMain').classList.add('hidden');return}
+ try{let roleSnap=await db.collection('users').doc(user.uid).get();userRole=user.uid===OWNER_UID?'owner':(roleSnap.exists?roleSnap.data().role:null);if(!userRole){await auth.signOut();setAuthStatus('This account has no assigned role. Ask the owner to authorize it.');return}
+ document.getElementById('authScreen').classList.add('hidden');document.getElementById('appMain').classList.remove('hidden');document.getElementById('rolePill').textContent=userRole.toUpperCase()+' VIEW';
+ await loadCloudRecords();if(!map)initMap();else refreshMap();update();renderList();
+ }catch(e){setAuthStatus('Could not load account: '+e.message);await auth.signOut()}
+});
+async function loadCloudRecords(){let snap=await db.collection('routeRecords').get();if(!snap.empty){records=snap.docs.map(d=>({...d.data(),id:d.id}));localStorage.setItem('mjolnirRouteCustomers',JSON.stringify(records))}else if(records.length&&userRole==='owner'){for(const r of records){let id=String(r.id);await db.collection('routeRecords').doc(id).set({...r,id})}}cloudReady=true}
+function persist(){localStorage.setItem('mjolnirRouteCustomers',JSON.stringify(records));update();renderList();if(cloudReady&&currentUser){clearTimeout(saveTimer);saveTimer=setTimeout(syncRecords,500)}}
+async function syncRecords(){try{let batch=db.batch(),col=db.collection('routeRecords');let old=await col.get();let ids=new Set(records.map(r=>String(r.id)));old.docs.forEach(d=>{if(!ids.has(d.id)&&userRole==='owner')batch.delete(d.ref)});records.forEach(r=>batch.set(col.doc(String(r.id)),r));await batch.commit()}catch(e){alert('Cloud sync failed: '+e.message)}}
 function update(){document.getElementById('customerCount').textContent=records.filter(x=>x.category==='Customer').length;document.getElementById('leadCount').textContent=records.filter(x=>x.category==='New lead').length;document.getElementById('followCount').textContent=records.filter(x=>x.category==='Follow-up').length;document.getElementById('visitCount').textContent=records.reduce((n,x)=>n+(x.visits||0),0);document.getElementById('activityVisits').textContent=records.reduce((n,x)=>n+(x.visits||0),0);document.getElementById('activityCustomers').textContent=records.length}
 function showForm(cat='Customer'){formCategory=cat;document.getElementById('formTitle').textContent=cat==='New lead'?'Add lead':'Add customer';document.getElementById('category').value=cat;document.getElementById('formPanel').style.display='block';document.getElementById('name').focus()}
 function hideForm(){document.getElementById('formPanel').style.display='none'}
 function getLocation(){let s=document.getElementById('gpsStatus');if(!navigator.geolocation){s.textContent='GPS is not supported in this browser.';return}s.textContent='Getting location…';navigator.geolocation.getCurrentPosition(p=>{gps={lat:p.coords.latitude,lng:p.coords.longitude};s.textContent='GPS saved: '+gps.lat.toFixed(5)+', '+gps.lng.toFixed(5)},()=>{s.textContent='Could not get GPS. Allow location permission and try again.'},{enableHighAccuracy:true,timeout:12000})}
 function saveCustomer(){let name=document.getElementById('name').value.trim();if(!name){alert('Please enter customer / shop name.');return}records.unshift({id:Date.now(),name,phone:document.getElementById('phone').value.trim(),address:document.getElementById('address').value.trim(),category:document.getElementById('category').value,gps,visits:0,created:new Date().toLocaleDateString()});persist();['name','phone','address'].forEach(id=>document.getElementById(id).value='');gps=null;document.getElementById('gpsStatus').textContent='GPS location not added.';hideForm()}
-function renderList(){let q=(document.getElementById('search').value||'').toLowerCase(),list=records.filter(x=>(x.name+' '+x.phone+' '+x.address).toLowerCase().includes(q));let el=document.getElementById('customerList');el.innerHTML='';if(!list.length){el.innerHTML='<div class="meta">No records yet. Use “Add customer” or “Add lead” to create one.</div>';return}list.forEach(x=>{let d=document.createElement('div');d.className='customer';let gpsText=x.gps?`GPS: ${x.gps.lat.toFixed(5)}, ${x.gps.lng.toFixed(5)}`:'GPS not saved';d.innerHTML=`<b>${escapeHtml(x.name)}</b><div class="meta">${escapeHtml(x.phone||'No mobile')} · ${escapeHtml(x.address||'No address')}</div><span class="tag">${escapeHtml(x.category)}</span><div class="meta">${gpsText} · Visits: ${x.visits||0}</div><div style="margin-top:9px;display:flex;gap:7px;flex-wrap:wrap"><button data-visit="${x.id}">Record visit</button><button data-delete="${x.id}">Delete</button></div>`;el.appendChild(d)});el.querySelectorAll('[data-visit]').forEach(b=>b.onclick=()=>{let x=records.find(r=>r.id==b.dataset.visit);x.visits=(x.visits||0)+1;persist()});el.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{if(confirm('Delete this record?')){records=records.filter(r=>r.id!=b.dataset.delete);persist()}});refreshMap()}
-function initMap(){let el=document.getElementById('routeMap');if(!el)return;if(!window.L){el.innerHTML='<div class="map-placeholder"><div><strong>Map library unavailable</strong>Check your internet connection and reload.</div></div>';return}map=L.map('routeMap').setView([8.8932,76.6141],11);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);customerLayer=L.layerGroup().addTo(map);refreshMap()}
+function renderList(){let q=(document.getElementById('search').value||'').toLowerCase(),list=records.filter(x=>(x.name+' '+x.phone+' '+x.address).toLowerCase().includes(q));let el=document.getElementById('customerList');el.innerHTML='';if(!list.length){el.innerHTML='<div class="meta">No records yet. Use “Add customer” or “Add lead” to create one.</div>';refreshMap();return}list.forEach(x=>{let d=document.createElement('div');d.className='customer';let gpsText=x.gps?`GPS: ${x.gps.lat.toFixed(5)}, ${x.gps.lng.toFixed(5)}`:'GPS not saved';d.innerHTML=`<b>${escapeHtml(x.name)}</b><div class="meta">${escapeHtml(x.phone||'No mobile')} · ${escapeHtml(x.address||'No address')}</div><span class="tag">${escapeHtml(x.category)}</span><div class="meta">${gpsText} · Visits: ${x.visits||0}</div><div style="margin-top:9px;display:flex;gap:7px;flex-wrap:wrap"><button data-visit="${x.id}">Record visit</button>${userRole==='owner'?`<button data-delete="${x.id}">Delete</button>`:''}</div>`;el.appendChild(d)});el.querySelectorAll('[data-visit]').forEach(b=>b.onclick=()=>{let x=records.find(r=>r.id==b.dataset.visit);x.visits=(x.visits||0)+1;persist()});el.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{if(confirm('Delete this record?')){records=records.filter(r=>r.id!=b.dataset.delete);persist()}});refreshMap()}
+function initMap(){let el=document.getElementById('routeMap');if(!el||!window.L)return;map=L.map('routeMap').setView([8.8932,76.6141],11);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);customerLayer=L.layerGroup().addTo(map);refreshMap()}
 function pinIcon(color){return L.divIcon({className:'',html:`<div style="width:18px;height:18px;border-radius:50%;background:${color};border:3px solid white;box-shadow:0 1px 6px #0009"></div>`,iconSize:[18,18],iconAnchor:[9,9]})}
-function refreshMap(){if(!map||!customerLayer)return;customerLayer.clearLayers();let bounds=[];records.forEach(x=>{if(!x.gps||!Number.isFinite(x.gps.lat)||!Number.isFinite(x.gps.lng))return;let colors={'Customer':'#38c879','New lead':'#4c9cff','Follow-up':'#ffad42','Not interested':'#ed4655'};let marker=L.marker([x.gps.lat,x.gps.lng],{icon:pinIcon(colors[x.category]||'#38c879')}).bindPopup(`<b>${escapeHtml(x.name)}</b><br>${escapeHtml(x.phone||'')}<br>${escapeHtml(x.category)}<br>Visits: ${x.visits||0}`);marker.addTo(customerLayer);bounds.push([x.gps.lat,x.gps.lng])});if(bounds.length&&map._firstPinsFit!==true){map.fitBounds(bounds,{padding:[25,25],maxZoom:14});map._firstPinsFit=true}}
+function refreshMap(){if(!map||!customerLayer)return;customerLayer.clearLayers();let bounds=[];records.forEach(x=>{if(!x.gps||!Number.isFinite(Number(x.gps.lat))||!Number.isFinite(Number(x.gps.lng)))return;let colors={'Customer':'#38c879','New lead':'#4c9cff','Follow-up':'#ffad42','Not interested':'#ed4655'};L.marker([x.gps.lat,x.gps.lng],{icon:pinIcon(colors[x.category]||'#38c879')}).bindPopup(`<b>${escapeHtml(x.name)}</b><br>${escapeHtml(x.phone||'')}<br>${escapeHtml(x.category)}<br>Visits: ${x.visits||0}`).addTo(customerLayer);bounds.push([x.gps.lat,x.gps.lng])});if(bounds.length&&!map._firstPinsFit){map.fitBounds(bounds,{padding:[25,25],maxZoom:14});map._firstPinsFit=true}}
 function fitCustomerPins(){if(!map)return;let pts=records.filter(x=>x.gps).map(x=>[x.gps.lat,x.gps.lng]);if(pts.length)map.fitBounds(pts,{padding:[25,25],maxZoom:14});else alert('No customer GPS locations saved yet.')}
 function locateMe(){if(!navigator.geolocation){alert('Location is not supported in this browser.');return}navigator.geolocation.getCurrentPosition(p=>{let pos=[p.coords.latitude,p.coords.longitude];if(userMarker)userMarker.remove();userMarker=L.marker(pos,{icon:pinIcon('#f5f7ff')}).addTo(map).bindPopup('Your current location').openPopup();map.setView(pos,15)},()=>alert('Could not get location. Allow location permission and use HTTPS / Chrome.'),{enableHighAccuracy:true,timeout:12000})}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function recordVisit(){if(!records.length){alert('Add a customer first.');return}showCustomers();alert('Use the Record visit button on the customer card.')}
 function showCustomers(){document.getElementById('listPanel').scrollIntoView({behavior:'smooth'})}
 function exportData(){let blob=new Blob([JSON.stringify(records,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mjolnir-route-backup.json';a.click();URL.revokeObjectURL(a.href)}
-update();renderList();initMap();
 </script></body></html>
