@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10131a"><title>MJÖLNIR Route Master</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+:root{--bg:#10131a;--panel:#191e28;--panel2:#202735;--red:#e32636;--muted:#9ba5b5;--white:#f7f8fb;--line:#303847}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:20px 18px 14px;background:linear-gradient(135deg,#1d2430,#10131a);border-bottom:1px solid var(--line)}
+.brand{font-weight:900;letter-spacing:1.5px;font-size:21px}.brand span{color:var(--red)}.sub{color:var(--muted);font-size:12px;margin-top:4px}
+main{max-width:1050px;margin:auto;padding:18px}.welcome{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:18px}.welcome h1{font-size:22px;margin:0}.welcome p{color:var(--muted);margin:5px 0 0;font-size:13px}
+.pill{background:#321c25;color:#ff9aa3;border:1px solid #71313d;padding:7px 11px;border-radius:30px;font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.stat,.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:15px}.stat small{color:var(--muted)}.num{font-size:26px;font-weight:800;margin-top:5px}.red{color:#ff5867}
+.grid{display:grid;grid-template-columns:1fr;gap:13px;margin-top:14px}.panel h2{font-size:16px;margin:0 0 12px}.actions{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+button{border:0;border-radius:11px;padding:12px 10px;background:var(--panel2);color:var(--white);font-weight:650;font-size:13px;cursor:pointer;border:1px solid #394354}
+button.primary{background:var(--red);border-color:var(--red)}button:active{transform:scale(.98)}
+.map{height:300px;border-radius:12px;background:#202735;border:1px solid #596577;overflow:hidden}.map-placeholder{height:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:18px;color:var(--muted)}
+.map strong{display:block;color:var(--white);margin-bottom:6px}.legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;font-size:12px;color:var(--muted)}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+input,select{width:100%;padding:12px;border-radius:10px;border:1px solid #394354;background:#111720;color:var(--white);margin:5px 0 10px;font:inherit}
+label{font-size:12px;color:var(--muted)}.formgrid{display:grid;grid-template-columns:1fr;gap:2px}
+.customer{background:#202735;border:1px solid #394354;padding:12px;border-radius:11px;margin-top:9px}.customer b{display:block}.meta{color:var(--muted);font-size:12px;margin-top:4px}.tag{font-size:11px;color:#ffadb4;background:#3b2029;padding:4px 7px;border-radius:20px;display:inline-block;margin-top:7px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}.row:last-child{border:0}.row span:last-child{color:var(--muted)}
+footer{text-align:center;color:#758092;font-size:11px;padding:22px}
+@media(min-width:700px){.stats{grid-template-columns:repeat(4,1fr)}.grid{grid-template-columns:1.2fr .8fr}.formgrid{grid-template-columns:1fr 1fr}.welcome h1{font-size:26px}}
+</style></head>
+<body>
+<header><div class="brand">MJÖLNIR <span>ROUTE MASTER</span></div><div class="sub">DELIVERY ROUTE & CUSTOMER MANAGEMENT</div></header>
+<main>
+<section class="welcome"><div><h1>Dashboard</h1><p>Manage customers, leads and daily visits.</p></div><div class="pill">OWNER VIEW</div></section>
+<section class="stats">
+<div class="stat"><small>Total customers</small><div class="num" id="customerCount">0</div></div>
+<div class="stat"><small>Active leads</small><div class="num" id="leadCount">0</div></div>
+<div class="stat"><small>Today's visits</small><div class="num" id="visitCount">0</div></div>
+<div class="stat"><small>Follow-ups</small><div class="num red" id="followCount">0</div></div>
+</section>
+<section class="grid">
+<div class="panel"><h2>Route map</h2><div id="routeMap" class="map"><div class="map-placeholder"><div><strong>Loading map…</strong>Map tiles require an internet connection.</div></div></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="primary" onclick="locateMe()">My current location</button><button onclick="fitCustomerPins()">Show all customer pins</button><button onclick="refreshMap()">Refresh map</button></div><div class="legend"><span><i class="dot" style="background:#38c879"></i>Customer</span><span><i class="dot" style="background:#4c9cff"></i>New lead</span><span><i class="dot" style="background:#ffad42"></i>Follow-up</span><span><i class="dot" style="background:#ed4655"></i>Not interested</span></div></div>
+<div class="panel"><h2>Quick actions</h2><div class="actions">
+<button class="primary" onclick="showForm()">＋ Add customer</button><button onclick="showForm('Lead')">＋ Add lead</button>
+<button onclick="recordVisit()">Customer visit</button><button onclick="showCustomers()">Customer list</button>
+<button onclick="alert('Staff login and permissions will be added in a later stage.')">Staff</button><button onclick="exportData()">Export backup</button>
+</div></div></section>
+<section class="panel" id="formPanel" style="margin-top:14px;display:none"><h2 id="formTitle">Add customer</h2>
+<div class="formgrid">
+<div><label>Customer / Shop name *</label><input id="name" placeholder="Enter name"></div>
+<div><label>Mobile number</label><input id="phone" inputmode="tel" placeholder="Enter mobile number"></div>
+<div><label>Shop / Address</label><input id="address" placeholder="Shop name or address"></div>
+<div><label>Category</label><select id="category"><option>Customer</option><option>New lead</option><option>Follow-up</option><option>Not interested</option></select></div>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" onclick="saveCustomer()">Save</button><button onclick="getLocation()">Use current GPS location</button><button onclick="hideForm()">Close</button></div>
+<div class="meta" id="gpsStatus">GPS location not added.</div>
+</section>
+<section class="panel" id="listPanel" style="margin-top:14px"><h2>Customers & leads</h2><input id="search" placeholder="Search name, phone or address…" oninput="renderList()"><div id="customerList"></div></section>
+<section class="panel" style="margin-top:14px"><h2>Today's activity</h2><div class="row"><span>Customer visits recorded</span><span id="activityVisits">0</span></div><div class="row"><span>Saved customer records</span><span id="activityCustomers">0</span></div></section>
+</main><footer>MJÖLNIR ROUTE MASTER · Version 2 · Customer management prototype</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+let map=null, customerLayer=null, userMarker=null;
+let records=JSON.parse(localStorage.getItem('mjolnirRouteCustomers')||'[]'), gps=null, formCategory='Customer';
+function persist(){localStorage.setItem('mjolnirRouteCustomers',JSON.stringify(records));update();renderList()}
+function update(){document.getElementById('customerCount').textContent=records.filter(x=>x.category==='Customer').length;document.getElementById('leadCount').textContent=records.filter(x=>x.category==='New lead').length;document.getElementById('followCount').textContent=records.filter(x=>x.category==='Follow-up').length;document.getElementById('visitCount').textContent=records.reduce((n,x)=>n+(x.visits||0),0);document.getElementById('activityVisits').textContent=records.reduce((n,x)=>n+(x.visits||0),0);document.getElementById('activityCustomers').textContent=records.length}
+function showForm(cat='Customer'){formCategory=cat;document.getElementById('formTitle').textContent=cat==='New lead'?'Add lead':'Add customer';document.getElementById('category').value=cat;document.getElementById('formPanel').style.display='block';document.getElementById('name').focus()}
+function hideForm(){document.getElementById('formPanel').style.display='none'}
+function getLocation(){let s=document.getElementById('gpsStatus');if(!navigator.geolocation){s.textContent='GPS is not supported in this browser.';return}s.textContent='Getting location…';navigator.geolocation.getCurrentPosition(p=>{gps={lat:p.coords.latitude,lng:p.coords.longitude};s.textContent='GPS saved: '+gps.lat.toFixed(5)+', '+gps.lng.toFixed(5)},()=>{s.textContent='Could not get GPS. Allow location permission and try again.'},{enableHighAccuracy:true,timeout:12000})}
+function saveCustomer(){let name=document.getElementById('name').value.trim();if(!name){alert('Please enter customer / shop name.');return}records.unshift({id:Date.now(),name,phone:document.getElementById('phone').value.trim(),address:document.getElementById('address').value.trim(),category:document.getElementById('category').value,gps,visits:0,created:new Date().toLocaleDateString()});persist();['name','phone','address'].forEach(id=>document.getElementById(id).value='');gps=null;document.getElementById('gpsStatus').textContent='GPS location not added.';hideForm()}
+function renderList(){let q=(document.getElementById('search').value||'').toLowerCase(),list=records.filter(x=>(x.name+' '+x.phone+' '+x.address).toLowerCase().includes(q));let el=document.getElementById('customerList');el.innerHTML='';if(!list.length){el.innerHTML='<div class="meta">No records yet. Use “Add customer” or “Add lead” to create one.</div>';return}list.forEach(x=>{let d=document.createElement('div');d.className='customer';let gpsText=x.gps?`GPS: ${x.gps.lat.toFixed(5)}, ${x.gps.lng.toFixed(5)}`:'GPS not saved';d.innerHTML=`<b>${escapeHtml(x.name)}</b><div class="meta">${escapeHtml(x.phone||'No mobile')} · ${escapeHtml(x.address||'No address')}</div><span class="tag">${escapeHtml(x.category)}</span><div class="meta">${gpsText} · Visits: ${x.visits||0}</div><div style="margin-top:9px;display:flex;gap:7px;flex-wrap:wrap"><button data-visit="${x.id}">Record visit</button><button data-delete="${x.id}">Delete</button></div>`;el.appendChild(d)});el.querySelectorAll('[data-visit]').forEach(b=>b.onclick=()=>{let x=records.find(r=>r.id==b.dataset.visit);x.visits=(x.visits||0)+1;persist()});el.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{if(confirm('Delete this record?')){records=records.filter(r=>r.id!=b.dataset.delete);persist()}});refreshMap()}
+function initMap(){let el=document.getElementById('routeMap');if(!el)return;if(!window.L){el.innerHTML='<div class="map-placeholder"><div><strong>Map library unavailable</strong>Check your internet connection and reload.</div></div>';return}map=L.map('routeMap').setView([8.8932,76.6141],11);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);customerLayer=L.layerGroup().addTo(map);refreshMap()}
+function pinIcon(color){return L.divIcon({className:'',html:`<div style="width:18px;height:18px;border-radius:50%;background:${color};border:3px solid white;box-shadow:0 1px 6px #0009"></div>`,iconSize:[18,18],iconAnchor:[9,9]})}
+function refreshMap(){if(!map||!customerLayer)return;customerLayer.clearLayers();let bounds=[];records.forEach(x=>{if(!x.gps||!Number.isFinite(x.gps.lat)||!Number.isFinite(x.gps.lng))return;let colors={'Customer':'#38c879','New lead':'#4c9cff','Follow-up':'#ffad42','Not interested':'#ed4655'};let marker=L.marker([x.gps.lat,x.gps.lng],{icon:pinIcon(colors[x.category]||'#38c879')}).bindPopup(`<b>${escapeHtml(x.name)}</b><br>${escapeHtml(x.phone||'')}<br>${escapeHtml(x.category)}<br>Visits: ${x.visits||0}`);marker.addTo(customerLayer);bounds.push([x.gps.lat,x.gps.lng])});if(bounds.length&&map._firstPinsFit!==true){map.fitBounds(bounds,{padding:[25,25],maxZoom:14});map._firstPinsFit=true}}
+function fitCustomerPins(){if(!map)return;let pts=records.filter(x=>x.gps).map(x=>[x.gps.lat,x.gps.lng]);if(pts.length)map.fitBounds(pts,{padding:[25,25],maxZoom:14});else alert('No customer GPS locations saved yet.')}
+function locateMe(){if(!navigator.geolocation){alert('Location is not supported in this browser.');return}navigator.geolocation.getCurrentPosition(p=>{let pos=[p.coords.latitude,p.coords.longitude];if(userMarker)userMarker.remove();userMarker=L.marker(pos,{icon:pinIcon('#f5f7ff')}).addTo(map).bindPopup('Your current location').openPopup();map.setView(pos,15)},()=>alert('Could not get location. Allow location permission and use HTTPS / Chrome.'),{enableHighAccuracy:true,timeout:12000})}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function recordVisit(){if(!records.length){alert('Add a customer first.');return}showCustomers();alert('Use the Record visit button on the customer card.')}
+function showCustomers(){document.getElementById('listPanel').scrollIntoView({behavior:'smooth'})}
+function exportData(){let blob=new Blob([JSON.stringify(records,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mjolnir-route-backup.json';a.click();URL.revokeObjectURL(a.href)}
+update();renderList();initMap();
+</script></body></html>
