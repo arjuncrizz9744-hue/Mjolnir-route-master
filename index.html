@@ -48,7 +48,7 @@ footer{text-align:center;color:#758092;font-size:11px;padding:22px}
 <div class="panel"><h2>Quick actions</h2><div class="actions">
 <button class="primary" onclick="showForm()">＋ Add customer</button><button onclick="showForm('Lead')">＋ Add lead</button>
 <button onclick="recordVisit()">Customer visit</button><button onclick="showCustomers()">Customer list</button>
-<button onclick="alert('Staff login and permissions will be added in a later stage.')">Staff</button><button onclick="exportData()">Export backup</button>
+<button id="staffAdminBtn" onclick="openStaffAdmin()">Staff</button><button id="exportBackupBtn" onclick="exportData()">Export backup</button>
 </div></div></section>
 <section class="panel" id="formPanel" style="margin-top:14px;display:none"><h2 id="formTitle">Add customer</h2>
 <div class="formgrid">
@@ -89,6 +89,10 @@ function signOutUser(){auth.signOut()}
 auth.onAuthStateChanged(async user=>{currentUser=user;cloudReady=false;if(!user){document.getElementById('authScreen').classList.remove('hidden');document.getElementById('appMain').classList.add('hidden');return}
  try{let roleSnap=await db.collection('users').doc(user.uid).get();userRole=user.uid===OWNER_UID?'owner':(roleSnap.exists?roleSnap.data().role:null);if(!userRole){await auth.signOut();setAuthStatus('This account has no assigned role. Ask the owner to authorize it.');return}
  document.getElementById('authScreen').classList.add('hidden');document.getElementById('appMain').classList.remove('hidden');document.getElementById('rolePill').textContent=userRole.toUpperCase()+' VIEW';
+ // Owner-only actions stay hidden for staff accounts.
+ const ownerView=userRole==='owner';
+ document.getElementById('staffAdminBtn').classList.toggle('hidden',!ownerView);
+ document.getElementById('exportBackupBtn').classList.toggle('hidden',!ownerView);
  await loadCloudRecords();if(!map)initMap();else refreshMap();update();renderList();
  }catch(e){setAuthStatus('Could not load account: '+e.message);await auth.signOut()}
 });
@@ -109,5 +113,6 @@ function locateMe(){if(!navigator.geolocation){alert('Location is not supported 
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function recordVisit(){if(!records.length){alert('Add a customer first.');return}showCustomers();alert('Use the Record visit button on the customer card.')}
 function showCustomers(){document.getElementById('listPanel').scrollIntoView({behavior:'smooth'})}
-function exportData(){let blob=new Blob([JSON.stringify(records,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mjolnir-route-backup.json';a.click();URL.revokeObjectURL(a.href)}
+function openStaffAdmin(){if(userRole!=='owner'){alert('Owner access only.');return}alert('Staff accounts are managed securely in Firebase Authentication and Firestore.');}
+function exportData(){if(userRole!=='owner'){alert('Export backup is available to the Owner only.');return}let blob=new Blob([JSON.stringify(records,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mjolnir-route-backup.json';a.click();URL.revokeObjectURL(a.href)}
 </script></body></html>

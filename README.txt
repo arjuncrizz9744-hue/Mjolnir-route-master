@@ -1,9 +1,24 @@
-MJÖLNIR ROUTE MASTER V4 — Firebase Cloud Sync prototype
+MJÖLNIR ROUTE MASTER - STAFF PERMISSIONS UPDATE
 
-1) Upload index.html to the root of the existing mjolnir-route-master GitHub repository and commit.
-2) In Firebase Console > Firestore Database > Rules, replace the rules with firestore.rules and Publish.
-3) The owner account must already exist in Firebase Authentication. The app identifies the owner by the UID embedded in the app.
-4) For each staff account: create the account in Authentication, then create a Firestore document in collection `users` whose document ID is that staff UID and whose fields include `role` (string) = `staff`. Do not set staff role on owner account.
-5) Sign in from the deployed HTTPS GitHub Pages URL. Existing browser-local records are uploaded to Firestore on the first owner sign-in only if the cloud collection is empty. Once cloud records exist, they are loaded from cloud.
+Files:
+- index.html: updated Owner/Staff dashboard visibility and export guard.
+- firestore.rules: Firestore rules for Owner and Staff.
 
-Important: This is a first cloud-sync version. Staff can add/update records and record visits; only owner can delete records. Do not share passwords or private service-account keys. Firebase web config/API key is client-side by design; security depends on Authentication and Firestore Rules. Test with a backup first.
+Staff:
+- Can view route records.
+- Can add customers and leads.
+- Can record visits (visit count increment only).
+- Cannot delete records.
+- Cannot export backup.
+- Cannot manage staff from the dashboard.
+
+Owner:
+- Full route record access, delete, staff authorization, and backup export.
+
+IMPORTANT DEPLOYMENT:
+1. Publish the contents of this ZIP to the existing GitHub Pages repository (replace the existing files).
+2. In Firebase Console > Firestore Database > Rules, publish the included firestore.rules.
+3. Keep the Owner UID in firestore.rules unchanged.
+4. Test Owner and Staff separately after deployment.
+
+The Staff button is Owner-only and displays a reminder that staff accounts are managed in Firebase Authentication and Firestore. Staff login creation is not performed inside this prototype.
